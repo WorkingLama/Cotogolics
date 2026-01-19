@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Мир котиков</title>
+
+<style>
+body {
+    margin: 0;
+    font-family: "Segoe UI", Arial, sans-serif;
+    background-color: #f6f7fb;
+}
+
+.container {
+    display: flex;
+    height: 100vh;
+}
+
+/* ЛЕВОЕ МЕНЮ */
+.sidebar {
+    width: 20%;
+    min-width: 180px;
+    background-color: #f1e8ee;
+    padding: 2%;
+    box-sizing: border-box;
+    border-right: 1px solid #ddd;
+}
+
+.sidebar h2 {
+    text-align: center;
+    color: #555;
+}
+
+.category {
+    display: flex;
+    margin-top: 6%;
+}
+
+.category button {
+    flex: 1;
+    padding: 6%;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    background-color: #fff;
+    cursor: pointer;
+}
+
+.category .delete {
+    width: 20%;
+    margin-left: 4%;
+    background-color: #f8d7da;
+}
+
+.sidebar input {
+    width: 100%;
+    padding: 5%;
+    margin-top: 6%;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+}
+
+hr {
+    margin: 10% 0;
+}
+
+/* КОНТЕНТ */
+.content {
+    width: 80%;
+    padding: 3%;
+    background-color: #ffffff;
+    overflow-y: auto;
+}
+
+#gallery {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+/* КАРТОЧКИ */
+.cat-card {
+    width: 22%;
+    margin: 1.5%;
+    padding: 2%;
+    background-color: #fafafa;
+    border-radius: 14px;
+    border: 1px solid #e0e0e0;
+    box-sizing: border-box;
+    text-align: center;
+}
+
+.cat-card img {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    border-radius: 10px;
+}
+
+.delete-photo {
+    margin-top: 6%;
+    padding: 4%;
+    width: 100%;
+    border-radius: 8px;
+    border: none;
+    background-color: #f3c6c6;
+    cursor: pointer;
+}
+
+/* ЗВЁЗДЫ */
+.stars span {
+    font-size: 1.4em;
+    cursor: pointer;
+    color: #cfcfcf;
+}
+
+.stars .active {
+    color: #f2c94c;
+}
+
+/* АДАПТИВ */
+@media (max-width: 900px) {
+    .cat-card { width: 45%; }
+    .sidebar { width: 30%; }
+    .content { width: 70%; }
+}
+
+@media (max-width: 600px) {
+    .container { flex-direction: column; }
+    .sidebar, .content { width: 100%; }
+    .cat-card { width: 90%; margin: 5%; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="sidebar">
+    <h2>🐱 Котики</h2>
+    <div id="categories"></div>
+
+    <hr>
+
+    <input id="newCategory" placeholder="Новый цвет">
+    <button onclick="addCategory()">Добавить категорию</button>
+
+    <hr>
+
+    <input type="file" id="photoInput">
+    <button onclick="addPhoto()">Добавить фото</button>
+    
+    <hr>
+    
+    <button onclick="resetToDefault()" style="width: 100%; padding: 5%; margin-top: 6%; border-radius: 8px; border: 1px solid #ccc; background-color: #fff3cd; cursor: pointer;">Восстановить дефолтные картинки</button>
+</div>
+
+<div class="content">
+    <h1 id="title">Выберите категорию</h1>
+    <div id="gallery"></div>
+</div>
+
+</div>
+
+<script>
+/* ДЕФОЛТНЫЕ ДАННЫЕ (ЛОКАЛЬНЫЕ ФАЙЛЫ) */
+const defaultData = {
+    "Белые": [
+        { src: "images/white1.jpg", rating: 0 },
+        { src: "images/white2.jpg", rating: 0 }
+    ],
+    "Жёлтые": [
+        { src: "images/yellow1.jpg", rating: 0 },
+        { src: "images/yellow2.jpg", rating: 0 }
+    ],
+    "Двухцветные": [
+        { src: "images/bicolor1.jpg", rating: 0 },
+        { src: "images/bicolor2.jpg", rating: 0 }
+    ]
+};
+
+let data;
+let currentCategory = null;
+
+function save() {
+    localStorage.setItem("cats", JSON.stringify(data));
+}
+
+// Загружаем данные из localStorage или используем дефолтные
+let storedData = localStorage.getItem("cats");
+if (storedData) {
+    try {
+        const parsedData = JSON.parse(storedData);
+        // Проверяем, что данные валидны и содержат дефолтные категории
+        if (!parsedData || typeof parsedData !== 'object' || Object.keys(parsedData).length === 0) {
+            data = JSON.parse(JSON.stringify(defaultData)); // Глубокая копия
+            save();
+        } else {
+            // Проверяем наличие дефолтных категорий, если их нет или они пустые - восстанавливаем
+            data = parsedData;
+            let needSave = false;
+            for (let category in defaultData) {
+                // Если категории нет, или она пустая, или не содержит дефолтных изображений - восстанавливаем
+                if (!data[category] || !Array.isArray(data[category]) || data[category].length === 0) {
+                    data[category] = JSON.parse(JSON.stringify(defaultData[category]));
+                    needSave = true;
+                } else {
+                    // Проверяем, есть ли хотя бы одно дефолтное изображение в категории
+                    const hasDefaultImage = data[category].some(cat => 
+                        defaultData[category].some(def => def.src === cat.src)
+                    );
+                    // Если нет ни одного дефолтного изображения, восстанавливаем категорию
+                    if (!hasDefaultImage) {
+                        data[category] = JSON.parse(JSON.stringify(defaultData[category]));
+                        needSave = true;
+                    }
+                }
+            }
+            if (needSave) save();
+        }
+    } catch (e) {
+        // Если ошибка парсинга, используем дефолтные данные
+        data = JSON.parse(JSON.stringify(defaultData)); // Глубокая копия
+        save();
+    }
+} else {
+    // Первый запуск - используем дефолтные данные
+    data = JSON.parse(JSON.stringify(defaultData)); // Глубокая копия
+    save();
+}
+
+function renderMenu() {
+    categories.innerHTML = "";
+    for (let c in data) {
+        const wrap = document.createElement("div");
+        wrap.className = "category";
+
+        const btn = document.createElement("button");
+        btn.textContent = c;
+        btn.onclick = () => openCategory(c);
+
+        const del = document.createElement("button");
+        del.textContent = "✖";
+        del.className = "delete";
+        del.onclick = () => deleteCategory(c);
+
+        wrap.appendChild(btn);
+        wrap.appendChild(del);
+        categories.appendChild(wrap);
+    }
+}
+
+function openCategory(name) {
+    currentCategory = name;
+    title.textContent = name + " котики";
+    renderGallery();
+}
+
+function renderGallery() {
+    gallery.innerHTML = "";
+    if (!data[currentCategory] || data[currentCategory].length === 0) {
+        return;
+    }
+    data[currentCategory].forEach((cat, i) => {
+        const card = document.createElement("div");
+        card.className = "cat-card";
+
+        const img = document.createElement("img");
+        img.src = cat.src;
+        img.alt = "Котик";
+        img.onerror = function() {
+            console.error("Ошибка загрузки изображения:", cat.src);
+            this.style.display = "none";
+        };
+
+        const stars = document.createElement("div");
+        stars.className = "stars";
+
+        for (let s = 1; s <= 5; s++) {
+            const star = document.createElement("span");
+            star.textContent = "★";
+            if (s <= cat.rating) star.classList.add("active");
+            star.onclick = () => {
+                cat.rating = s;
+                save();
+                renderGallery();
+            };
+            stars.appendChild(star);
+        }
+
+        const del = document.createElement("button");
+        del.textContent = "Удалить фото";
+        del.className = "delete-photo";
+        del.onclick = () => {
+            data[currentCategory].splice(i, 1);
+            save();
+            renderGallery();
+        };
+
+        card.appendChild(img);
+        card.appendChild(stars);
+        card.appendChild(del);
+        gallery.appendChild(card);
+    });
+}
+
+function addCategory() {
+    const name = newCategory.value.trim();
+    if (!name || data[name]) return;
+    data[name] = [];
+    save();
+    renderMenu();
+    newCategory.value = "";
+}
+
+function deleteCategory(name) {
+    if (!confirm("Удалить категорию?")) return;
+    delete data[name];
+    currentCategory = null;
+    title.textContent = "Выберите категорию";
+    gallery.innerHTML = "";
+    save();
+    renderMenu();
+}
+
+function addPhoto() {
+    if (!currentCategory) {
+        alert("Выберите категорию");
+        return;
+    }
+
+    const file = photoInput.files[0];
+    if (!file) return;
+
+    const url = URL.createObjectURL(file);
+    data[currentCategory].push({ src: url, rating: 0 });
+    save();
+    renderGallery();
+}
+
+function resetToDefault() {
+    if (!confirm("Восстановить дефолтные картинки? Все добавленные вами фото будут удалены.")) {
+        return;
+    }
+    // Восстанавливаем дефолтные данные для всех категорий
+    for (let category in defaultData) {
+        data[category] = JSON.parse(JSON.stringify(defaultData[category]));
+    }
+    save();
+    renderMenu();
+    // Открываем первую категорию
+    if (Object.keys(data).length > 0) {
+        openCategory(Object.keys(data)[0]);
+    }
+}
+
+// Инициализация после загрузки DOM
+function init() {
+    renderMenu();
+    // Автоматически открываем первую категорию при первом запуске
+    if (Object.keys(data).length > 0 && !currentCategory) {
+        const firstCategory = Object.keys(data)[0];
+        if (firstCategory && data[firstCategory] && data[firstCategory].length > 0) {
+            openCategory(firstCategory);
+        }
+    }
+}
+
+// Запускаем инициализацию после загрузки DOM
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+} else {
+    init();
+}
+</script>
+
+</body>
+</html>
